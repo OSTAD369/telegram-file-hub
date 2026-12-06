@@ -32,8 +32,6 @@ TELEGRAM_BOT_TOKEN=YOUR_BOT_TOKEN_HERE
 OWNER_ID=YOUR_TELEGRAM_USER_ID
 ```
 
-> ⚠️ **هشدار امنیتی:** هرگز فایل `.env` واقعی خود را در گیت‌هاب کامیت نکنید.
-
 ---
 
 ## 🚀 راهنمای نصب و اجرا
