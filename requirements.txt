@@ -1,0 +1,15 @@
+# TELEGRAM FILE HUB — Production Dependencies
+# Runtime: Python 3.10+
+# Architecture: Telegram Cloud Ledger (No External Database)
+
+python-telegram-bot[rate-limiter]>=21.0,<23.0
+python-dotenv>=1.0.0
+httpx>=0.27.0,<0.29.0
+aiolimiter>=1.1.0
+
+# Testing & Quality Assurance
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+pytest-cov>=5.0.0
+ruff>=0.4.0
+bandit>=1.7.0
