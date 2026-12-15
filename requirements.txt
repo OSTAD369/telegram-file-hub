@@ -1,6 +1,6 @@
 # TELEGRAM FILE HUB — Production Dependencies
 # Runtime: Python 3.10+
-# Architecture: Telegram Cloud Ledger (No External Database)
+# Architecture: SQLite (standard library)
 
 python-telegram-bot[rate-limiter]>=21.0,<23.0
 python-dotenv>=1.0.0
