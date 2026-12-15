@@ -56,7 +56,11 @@ Thumbs.db
 *.log
 logs/
 
-# Zero Local Database Guard (Prohibited in project)
+# SQLite runtime and backups
+data/
+*.db-*
+*.sqlite*-*
+.ruff_cache/
 *.db
 *.sqlite
 *.sqlite3

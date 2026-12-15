@@ -14,8 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY main.py .
 
 RUN mkdir -p /app/data /app/logs /app/data/backups
 
-CMD ["python", "bot.py"]
+CMD ["python", "main.py"]

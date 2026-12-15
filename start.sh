@@ -9,7 +9,7 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 cd "$DIR"
 
 echo "========================================================"
-echo " TELEGRAM FILE HUB 4.5.0 — Linux Production Launcher"
+echo " TELEGRAM FILE HUB 4.6.0 — Linux Production Launcher"
 echo "========================================================"
 
 if [ ! -f .env ]; then
@@ -29,4 +29,4 @@ else
 fi
 
 echo "[INFO] Using Python: $($PYTHON_EXE --version)"
-exec "$PYTHON_EXE" bot.py
+exec "$PYTHON_EXE" main.py

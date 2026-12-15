@@ -1,6 +1,6 @@
 """
 ================================================================================
-TELEGRAM FILE HUB — ENTERPRISE PRODUCTION GRADE (V4.5.0)
+TELEGRAM FILE HUB — ENTERPRISE PRODUCTION GRADE (V4.6.0)
 ALL-IN-ONE STANDALONE ARCHITECTURE (ZERO SUBFOLDER DEPENDENCY)
 ================================================================================
 """
@@ -158,7 +158,7 @@ BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
 load_dotenv(dotenv_path=ENV_PATH)
 
-BOT_VERSION = "4.5.0 Enterprise Production Grade"
+BOT_VERSION = "4.6.0 Enterprise Production Grade"
 
 # اطلاعات توکن و مالک
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -180,17 +180,25 @@ LOGS_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = str(LOGS_DIR / "file_hub.log")
 
 # شناسه‌های کانال‌های عملیاتی و پشتیبان تلگرام
+def optional_chat_id(name: str) -> int:
+    value = os.getenv(name, "").strip()
+    try:
+        return int(value or "0")
+    except ValueError:
+        raise ValueError(f"{name} must be a numeric chat ID or blank.") from None
+
+
 DEFAULT_CHANNELS = {
-    "storage_channel_id": int(os.getenv("STORAGE_CHANNEL_ID", "-1001112223334")),
-    "archive_channel_id": int(os.getenv("ARCHIVE_CHANNEL_ID", "-1001112223335")),
-    "user_events_channel_id": int(os.getenv("USER_EVENTS_CHANNEL_ID", "-1001112223336")),
-    "tx_ledger_channel_id": int(os.getenv("TX_LEDGER_CHANNEL_ID", "-1001112223337")),
-    "orders_ledger_channel_id": int(os.getenv("ORDERS_LEDGER_CHANNEL_ID", "-1001112223338")),
-    "settings_channel_id": int(os.getenv("SETTINGS_CHANNEL_ID", "-1001112223339")),
-    "audit_log_channel_id": int(os.getenv("AUDIT_LOG_CHANNEL_ID", "-1001112223340")),
-    "error_log_channel_id": int(os.getenv("ERROR_LOG_CHANNEL_ID", "-1001112223341")),
-    "support_ticket_channel_id": int(os.getenv("SUPPORT_TICKET_CHANNEL_ID", "-1001112223342")),
-    "security_log_channel_id": int(os.getenv("SECURITY_LOG_CHANNEL_ID", "-1001112223343")),
+    "storage_channel_id": optional_chat_id("STORAGE_CHANNEL_ID"),
+    "archive_channel_id": optional_chat_id("ARCHIVE_CHANNEL_ID"),
+    "user_events_channel_id": optional_chat_id("USER_EVENTS_CHANNEL_ID"),
+    "tx_ledger_channel_id": optional_chat_id("TX_LEDGER_CHANNEL_ID"),
+    "orders_ledger_channel_id": optional_chat_id("ORDERS_LEDGER_CHANNEL_ID"),
+    "settings_channel_id": optional_chat_id("SETTINGS_CHANNEL_ID"),
+    "audit_log_channel_id": optional_chat_id("AUDIT_LOG_CHANNEL_ID"),
+    "error_log_channel_id": optional_chat_id("ERROR_LOG_CHANNEL_ID"),
+    "support_ticket_channel_id": optional_chat_id("SUPPORT_TICKET_CHANNEL_ID"),
+    "security_log_channel_id": optional_chat_id("SECURITY_LOG_CHANNEL_ID"),
 }
 
 # تاپیک‌های ده‌گانه پیش‌فرض سوپرگروه عملیاتی
@@ -209,9 +217,9 @@ FORUM_TOPIC_NAMES = {
 
 # اطلاعات پیش‌فرض کارت بانکی
 DEFAULT_CARD_INFO = {
-    "card_number": os.getenv("DEFAULT_CARD_NUMBER", "6037-9979-0000-0000"),
-    "card_holder": os.getenv("DEFAULT_CARD_HOLDER", "مدیریت تلگرام فایل هاب"),
-    "card_bank": os.getenv("DEFAULT_CARD_BANK", "بانک ملی ایران"),
+    "card_number": os.getenv("DEFAULT_CARD_NUMBER", "").strip(),
+    "card_holder": os.getenv("DEFAULT_CARD_HOLDER", "").strip(),
+    "card_bank": os.getenv("DEFAULT_CARD_BANK", "").strip(),
 }
 
 # نقش‌های سیستم و سطوح دسترسی (RBAC)
@@ -257,7 +265,7 @@ ERROR_CHANNEL_ID = DEFAULT_CHANNELS["error_log_channel_id"]
 SUPPORT_CHANNEL_ID = DEFAULT_CHANNELS["support_ticket_channel_id"]
 SECURITY_CHANNEL_ID = DEFAULT_CHANNELS["security_log_channel_id"]
 
-FORUM_SUPERGROUP_ID = int(os.getenv("FORUM_SUPERGROUP_ID", "0"))
+FORUM_SUPERGROUP_ID = optional_chat_id("FORUM_SUPERGROUP_ID")
 FORUM_TOPICS_MAPPING = FORUM_TOPIC_NAMES
 RBAC_ROLES = ALL_ADMIN_ROLES
 
@@ -358,7 +366,6 @@ def format_jalali_datetime(dt_str: str | None) -> str:
     """
     if not dt_str:
         return "نامشخص"
-    import re
     try:
         clean_str = str(dt_str).replace("T", " ")
         parts = re.split(r"[- :.]", clean_str)
@@ -647,8 +654,8 @@ class UserModel:
             return False
         try:
             import datetime
-            exp = datetime.datetime.strptime(self.vip_until, "%Y-%m-%d %H:%M:%S").replace(tzinfo=datetime.UTC)
-            return exp > datetime.datetime.now(datetime.UTC)
+            exp = datetime.datetime.strptime(self.vip_until, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+            return exp > datetime.datetime.now(timezone.utc)
         except Exception:
             return False
 
@@ -962,7 +969,7 @@ db_manager = DatabaseConnectionManager()
 
 
 def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 async def run_migrations() -> None:
@@ -1177,7 +1184,7 @@ class BackupEngine:
         عملیات بدون قفل کردن جداول یا قطع دسترسی کاربران صورت می‌گیرد.
         """
         os.makedirs(BACKUP_DIR, exist_ok=True)
-        now = datetime.datetime.now(datetime.UTC)
+        now = datetime.datetime.now(timezone.utc)
         timestamp = now.strftime("%Y%m%d_%H%M%S")
         filename = f"backup_{backup_type}_{timestamp}.db"
         dest_path = os.path.join(BACKUP_DIR, filename)
@@ -1250,7 +1257,7 @@ class BackupEngine:
             return False, f"خطا در بازیابی: {msg}"
 
         # ۲. ایجاد نسخه اضطراری از دیتابیس فعال فعلی (Safety Pre-Restore Copy)
-        now_ts = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d_%H%M%S")
+        now_ts = datetime.datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         safety_path = os.path.join(BACKUP_DIR, f"pre_restore_safety_{now_ts}.db")
         try:
             await BackupEngine.create_backup(backup_type="pre_restore")
@@ -1282,10 +1289,6 @@ class BackupEngine:
 # ============================================================================
 
 
-
-
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class AuditRepository:
@@ -1320,10 +1323,6 @@ class AuditRepository:
 # ============================================================================
 
 
-
-
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class ChannelRepository:
@@ -1413,10 +1412,6 @@ class ChannelRepository:
 # ============================================================================
 
 
-
-
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class FileRepository:
@@ -1721,10 +1716,6 @@ class FileRepository:
 
 
 
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
-
-
 class LinkRepository:
     @staticmethod
     async def get_link_by_token(token: str) -> LinkModel | None:
@@ -1817,10 +1808,13 @@ class LinkRepository:
             SET password = ?,
                 max_downloads = ?,
                 expires_at = ?,
-                is_one_time = ?
+                is_one_time = ?,
+                is_active = CASE WHEN is_one_time = 0 AND max_downloads > 0
+                    AND current_downloads >= max_downloads AND (? = 0 OR current_downloads < ?)
+                    THEN 1 ELSE is_active END
             WHERE id = ?
             """,
-            (password, max_downloads, expires_at, 1 if is_one_time else 0, link_id),
+            (password, max_downloads, expires_at, 1 if is_one_time else 0, max_downloads, max_downloads, link_id),
         )
         return count > 0
 
@@ -1835,7 +1829,7 @@ class LinkRepository:
 
         link = LinkModel(**row)
         new_downloads = link.current_downloads + 1
-        is_active = 1
+        is_active = link.is_active
 
         if link.is_one_time or link.max_downloads > 0 and new_downloads >= link.max_downloads:
             is_active = 0
@@ -1868,7 +1862,7 @@ class LinkRepository:
                    f.created_at as f_created_at, f.updated_at as f_updated_at
             FROM links l
             JOIN files f ON l.file_id = f.id
-            WHERE (l.token = ? OR l.token = ? OR f.token = ?)
+            WHERE (l.token = ? OR l.token = ? OR (f.token = ? AND l.link_type = 'download'))
               AND f.is_deleted = 0
             """,
             (token, f"dl_{token}", token),
@@ -1916,10 +1910,6 @@ class LinkRepository:
 # ============================================================================
 
 
-
-
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class OrderRepository:
@@ -2055,10 +2045,6 @@ class OrderRepository:
 # ============================================================================
 
 
-
-
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class PackageRepository:
@@ -2206,10 +2192,6 @@ class PackageRepository:
 
 
 
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
-
-
 class SettingsRepository:
     @staticmethod
     async def get_setting(key: str, default: Any = None) -> Any:
@@ -2240,8 +2222,8 @@ class SettingsRepository:
     @staticmethod
     async def get_card_info() -> dict[str, str]:
         default_info = {
-            "card_number": "6037-9971-1234-5678",
-            "holder_name": "مدیریت فایل هاب",
+            "card_number": DEFAULT_CARD_INFO["card_number"],
+            "holder_name": DEFAULT_CARD_INFO["card_holder"],
             "instructions": "لطفاً پس از انتقال وجه، تصویر رسید یا شناسه پیگیری را در ربات ارسال فرمایید.",
         }
         val = await SettingsRepository.get_setting("card_info", default_info)
@@ -2372,10 +2354,6 @@ class SettingsRepository:
 
 
 
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
-
-
 class TicketRepository:
     @staticmethod
     async def create_ticket(ticket_id: str, user_id: int, text: str) -> TicketModel:
@@ -2442,10 +2420,6 @@ class TicketRepository:
 # ============================================================================
 
 
-
-
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class ForumTopicRepository:
@@ -2547,15 +2521,11 @@ class ForumTopicRepository:
 
 
 
-def now_utc_str() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
-
-
 def parse_datetime(dt_str: str | None) -> datetime.datetime | None:
     if not dt_str:
         return None
     try:
-        return datetime.datetime.strptime(dt_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=datetime.UTC)
+        return datetime.datetime.strptime(dt_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
     except Exception:
         return None
 
@@ -2653,7 +2623,7 @@ class UserRepository:
         if user.has_active_vip:
             return False, "شما در حال حاضر دارای اشتراک فعال هستید."
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = datetime.datetime.now(timezone.utc)
         expiry = now + datetime.timedelta(hours=24)
         now_str = now.strftime("%Y-%m-%d %H:%M:%S")
         expiry_str = expiry.strftime("%Y-%m-%d %H:%M:%S")
@@ -2683,7 +2653,7 @@ class UserRepository:
         if not user:
             return False, "کاربر یافت نشد.", None
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = datetime.datetime.now(timezone.utc)
         current_expiry = parse_datetime(user.vip_until)
         if current_expiry and current_expiry > now:
             base_time = current_expiry
@@ -2717,7 +2687,7 @@ class UserRepository:
         if not user:
             return False, "کاربر یافت نشد.", None
 
-        now = datetime.datetime.now(datetime.UTC)
+        now = datetime.datetime.now(timezone.utc)
         current_expiry = parse_datetime(user.vip_until)
         if not current_expiry or current_expiry <= now:
             return False, "کاربر اشتراک فعالی ندارد.", None
@@ -2918,7 +2888,7 @@ class LinkEngine:
 
         # وضعیت رمز عبور
         if download_link and download_link.password:
-            password_badge = f"✅ دارای رمزعبور (<code>{escape_html(download_link.password)}</code>)"
+            password_badge = "✅ دارای رمزعبور"
         else:
             password_badge = "❌ بدون رمزعبور"
 
@@ -3043,7 +3013,7 @@ class PermissionsEngine:
 
 
 def now_utc() -> datetime.datetime:
-    return datetime.datetime.now(datetime.UTC)
+    return datetime.datetime.now(timezone.utc)
 
 
 class SubscriptionEngine:
@@ -3211,10 +3181,12 @@ class AuthorizationEngine:
 
         # ۳. بررسی محدودیت‌های لینک
         if link:
+            if not link.is_active and not (link.max_downloads and link.current_downloads >= link.max_downloads):
+                return AuthResult(allowed=False, status_code="INACTIVE", message="این لینک غیرفعال است.")
             # انقضای زمانی
             if link.expires_at:
                 expiry = parse_datetime(link.expires_at)
-                if expiry and expiry < datetime.datetime.now(datetime.UTC):
+                if expiry and expiry < datetime.datetime.now(timezone.utc):
                     return AuthResult(
                         allowed=False,
                         status_code="EXPIRED",
@@ -3243,10 +3215,10 @@ class AuthorizationEngine:
         is_sale_request = (link and link.link_type == "sale") or (file.is_for_sale and file.price_stars > 0)
         if is_sale_request:
             # بررسی اینکه آیا قبلاً این فایل را خریده است؟
-            orders = await OrderRepository.get_user_orders(user.id, limit=50)
-            purchased = any(
-                o.item_id == str(file.id) and o.status == "DELIVERED"
-                for o in orders
+            purchased = await db_manager.fetchone(
+                "SELECT 1 FROM orders WHERE user_id = ? AND item_type = 'file' "
+                "AND item_id = ? AND status = 'DELIVERED' LIMIT 1",
+                (user.id, str(file.id)),
             )
             if not purchased:
                 return AuthResult(
@@ -3388,7 +3360,6 @@ class ForumTopicManager:
                 message_thread_id=thread_id,
                 text=text,
                 **kwargs,
-            parse_mode=ParseMode.HTML,
             )
         except Exception as e:
             logger.warning("Failed to send message to forum topic '%s': %s", topic_key, e)
@@ -3753,7 +3724,7 @@ class FileEngine:
         استخراج مشخصات رسانه از آبجکت Message برای تمام ۸ نوع فایل تلگرام:
         برمی‌گرداند: (file_type, file_id, file_unique_id, file_size, title)
         """
-        if message.document:
+        if message.document and not message.animation:
             doc = message.document
             title = doc.file_name or "سند بدون عنوان"
             return "document", doc.file_id, doc.file_unique_id, doc.file_size or 0, title
@@ -3790,6 +3761,7 @@ class FileEngine:
         user: UserModel,
         message: Message,
         anti_forward: bool = False,
+        category_id: int | None = None,
     ) -> FileModel:
         """
         ورود رسانه به سیستم با معماری چهار لایه (Tier 1-4 Forward-Only):
@@ -3865,6 +3837,7 @@ class FileEngine:
             file_id=file_id,
             file_unique_id=file_unique_id,
             uploader_id=user.id,
+            category_id=category_id,
             file_size=file_size,
             storage_chat_id=storage_chat_id,
             storage_message_id=storage_msg_id,
@@ -4990,6 +4963,9 @@ async def handle_ticket_callback(update: Update, context: ContextTypes.DEFAULT_T
 
     data = query.data
     if data.startswith("reply_ticket_"):
+        if not await PermissionsEngine.can_manage_support(query.from_user.id):
+            await query.answer("دسترسی غیرمجاز.", show_alert=True)
+            return
         ticket_id = data.replace("reply_ticket_", "")
         context.user_data["replying_to_ticket_id"] = ticket_id
         await query.message.reply_text(
@@ -5124,6 +5100,10 @@ async def handle_admin_receipt_action(update: Update, context: ContextTypes.DEFA
     data = query.data
     admin_id = query.from_user.id
     bot = context.bot
+
+    if not await PermissionsEngine.can_manage_finance(admin_id):
+        await query.answer("دسترسی غیرمجاز.", show_alert=True)
+        return
 
     # تأیید فیش
     if data.startswith("rcpt_approve_"):
@@ -5312,7 +5292,10 @@ async def handle_subscription_callbacks(update: Update, context: ContextTypes.DE
             title = f"پکیج {pkg.title}"
 
         card_info = await SettingsRepository.get_card_info()
-        card_num = card_info.get("card_number", "---")
+        if not card_info.get("card_number") or not card_info.get("holder_name"):
+            await query.answer("پرداخت کارت‌به‌کارت هنوز تنظیم نشده است.", show_alert=True)
+            return
+        card_num = escape_html(card_info["card_number"])
         card_holder = card_info.get("holder_name", "---")
         instructions = card_info.get("instructions", "")
 
@@ -5424,6 +5407,18 @@ async def handle_file_option_callback(update: Update, context: ContextTypes.DEFA
     bot = context.bot
     bot_info = await bot.get_me()
     bot_username = bot_info.username or ""
+
+    raw_id = data.rsplit("_", 1)[-1]
+    if not re.fullmatch(r"[0-9]{1,18}", raw_id):
+        await query.answer("شناسه فایل نامعتبر است.", show_alert=True)
+        return
+    target = await FileRepository.get_file_by_id(int(raw_id))
+    actor = await UserRepository.get_user(user_id)
+    if not target or not actor or actor.is_banned or (
+        target.uploader_id != user_id and user_id != OWNER_ID and actor.role not in {"owner", "system_admin"}
+    ):
+        await query.answer("❌ دسترسی غیرمجاز یا فایل نامعتبر.", show_alert=True)
+        return
 
     # ۱. مدیریت یک فایل مشخص
     if data.startswith("fmanage_"):
@@ -5670,7 +5665,9 @@ async def handle_media_upload(update: Update, context: ContextTypes.DEFAULT_TYPE
             bot=bot,
             user=user,
             message=message,
+            category_id=context.user_data.get("next_category"),
         )
+        context.user_data.pop("next_category", None)
 
         dl_link = await LinkRepository.get_or_create_download_link(file_obj.id, file_obj.token)
         bot_info = await bot.get_me()
@@ -6176,14 +6173,32 @@ async def handle_user_callbacks(update: Update, context: ContextTypes.DEFAULT_TY
 
     # انتخاب دسته‌بندی فایل
     if data == "choose_category":
-        if query.message:
-            await query.message.reply_text(
-                "📁 دسته‌بندی فایل‌ها در به‌روزرسانی بعدی فعال خواهد شد.",
-                parse_mode=ParseMode.HTML,
-            )
-            await query.answer()
+        groups = await PackageRepository.list_groups()
+        if not groups:
+            await query.answer("هنوز دسته‌ای ساخته نشده است. می‌توانید بدون دسته فایل بفرستید.", show_alert=True)
+            return
+        rows = [[InlineKeyboardButton(g.title, callback_data=f"category_{g.id}")] for g in groups]
+        rows.append([InlineKeyboardButton("بدون دسته", callback_data="category_0")])
+        await query.edit_message_text("دستهٔ فایل بعدی را انتخاب کنید:", reply_markup=InlineKeyboardMarkup(rows))
+        await query.answer()
+        return
+
+    if data.startswith("category_"):
+        raw = data.removeprefix("category_")
+        if not re.fullmatch(r"[0-9]{1,18}", raw):
+            await query.answer("دسته نامعتبر است.", show_alert=True)
+            return
+        group_id = int(raw)
+        if group_id:
+            group = await PackageRepository.get_group(group_id)
+            if not group or not group.is_active:
+                await query.answer("این دسته دیگر فعال نیست.", show_alert=True)
+                return
+            context.user_data["next_category"] = group_id
         else:
-            await query.answer("📁 دسته‌بندی فایل‌ها در به‌روزرسانی بعدی فعال خواهد شد.", show_alert=True)
+            context.user_data.pop("next_category", None)
+        await query.edit_message_text("انتخاب ثبت شد. فایل بعدی را بفرستید.")
+        await query.answer()
         return
 
     # بازگشت به منوی اصلی
@@ -7132,8 +7147,10 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
     # ۳. جستجوی فایل
     if context.user_data.get("awaiting_search_query"):
         del context.user_data["awaiting_search_query"]
+        role = await PermissionsEngine.get_user_role(user_tg.id)
+        can_manage = role in {"owner", "system_admin"}
         found = await SearchService.find_by_identifier(text)
-        if found:
+        if found and (can_manage or found.uploader_id == user_tg.id):
             dl_link = await LinkRepository.get_or_create_download_link(found.id, found.token)
             bot_info = await bot.get_me()
             bot_username = bot_info.username or ""
@@ -7142,13 +7159,19 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
             await message.reply_text(text=card_text, reply_markup=card_markup, parse_mode=ParseMode.HTML)
             return
 
-        results = await SearchService.search_query(text, limit=10)
+        results = [found] if found else await SearchService.search_query(text, limit=10)
         safe_query = escape_html(text)
         if not results:
             await message.reply_text(f"🔍 هیچ فایلی با عبارت «{safe_query}» یافت نشد.", parse_mode=ParseMode.HTML)
             return
 
-        markup = build_files_list_keyboard(results, 1, 1)
+        bot_name = (await bot.get_me()).username
+        markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton(f.title[:40], callback_data=f"fmanage_{f.id}")]
+            if can_manage or f.uploader_id == user_tg.id else
+            [InlineKeyboardButton(f.title[:40], url=LinkEngine.get_download_url(bot_name, f.token))]
+            for f in results
+        ])
         await message.reply_text(f"🔍 نتایج جستجو برای «{safe_query}» ({len(results)} مورد):", reply_markup=markup, parse_mode=ParseMode.HTML)
         return
 
@@ -7185,8 +7208,10 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
         file_obj = await FileRepository.get_file_by_id(file_id)
         if file_obj:
             dl_link = await LinkRepository.get_or_create_download_link(file_obj.id, file_obj.token)
-            await LinkRepository.update_link_security(dl_link.id, password=new_pass)
-            msg = "رمز عبور با موفقیت حذف شد." if not new_pass else f"رمز عبور <code>{escape_html(new_pass)}</code> تنظیم گردید."
+            await LinkRepository.update_link_security(
+                dl_link.id, new_pass, dl_link.max_downloads, dl_link.expires_at, dl_link.is_one_time
+            )
+            msg = "رمز عبور با موفقیت حذف شد." if not new_pass else "رمز عبور تنظیم گردید."
             await message.reply_text(f"✅ {msg}", parse_mode=ParseMode.HTML)
         return
 
@@ -7200,7 +7225,9 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
         file_obj = await FileRepository.get_file_by_id(file_id)
         if file_obj:
             dl_link = await LinkRepository.get_or_create_download_link(file_obj.id, file_obj.token)
-            await LinkRepository.update_link_security(dl_link.id, max_downloads=limit_val)
+            await LinkRepository.update_link_security(
+                dl_link.id, dl_link.password, limit_val, dl_link.expires_at, dl_link.is_one_time
+            )
             msg = "محدودیت دانلود برداشته شد (نامحدود)." if limit_val == 0 else f"سقف دانلود به {limit_val} بار تنظیم شد."
             await message.reply_text(f"✅ {msg}", parse_mode=ParseMode.HTML)
         return
@@ -7217,15 +7244,22 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
         price_toman = price_stars * rate
         is_sale = price_stars > 0
 
-        await FileRepository.update_pricing(
+        updated = await FileRepository.update_pricing(
             file_id=file_id,
             is_for_sale=is_sale,
             price_stars=price_stars,
             price_toman=price_toman,
             uploader_id=user_tg.id,
         )
+        if not updated:
+            await message.reply_text("فایل یافت نشد یا مجوز تغییر قیمت ندارید.")
+            return
         if is_sale:
-            await LinkRepository.get_or_create_sale_link(file_id, str(file_id))
+            file_obj = await FileRepository.get_file_by_id(file_id)
+            if not file_obj:
+                await message.reply_text("فایل یافت نشد.")
+                return
+            await LinkRepository.get_or_create_sale_link(file_id, file_obj.token)
             await message.reply_text(f"✅ قیمت فروش فایل با موفقیت روی {price_stars} Stars (~{price_toman:,} تومان) تنظیم شد.", parse_mode=ParseMode.HTML)
         else:
             await message.reply_text("✅ وضعیت فروش فایل غیرفعال شد و فایل رایگان گردید.", parse_mode=ParseMode.HTML)
@@ -7314,6 +7348,8 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
     # ۹. پاسخ ادمین به تیکت پشتیبانی
     if "replying_to_ticket_id" in context.user_data:
         ticket_id = context.user_data.pop("replying_to_ticket_id")
+        if not await PermissionsEngine.can_manage_support(user_tg.id):
+            return
         ticket = await TicketRepository.get_ticket(ticket_id)
         if ticket:
             await TicketRepository.reply_to_ticket(ticket_id, text, user_tg.id)
@@ -7383,19 +7419,25 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
 # واردسازی هندلرها
 
 # پیکربندی سیستم لاگینگ سازمانی
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.StreamHandler(sys.stdout),
-        logging.FileHandler(LOG_FILE, encoding="utf-8"),
-    ],
-)
+# HTTP request URLs contain the bot token. Redact exceptions as well.
+class BotLogFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        text = super().format(record)
+        return text.replace(BOT_TOKEN, "[redacted]") if BOT_TOKEN else text
+
+
+logging.getLogger("httpx").setLevel(logging.WARNING)
+def configure_logging() -> None:
+    handlers = [logging.StreamHandler(sys.stdout), logging.FileHandler(LOG_FILE, encoding="utf-8")]
+    for handler in handlers:
+        handler.setFormatter(BotLogFormatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=handlers)
 
 
 async def post_init(application: Application) -> None:
     """عملیات پس از راه‌اندازی ربات: ایجاد تاپیک‌های فورم و آغاز سرویس‌های پس‌زمینه"""
     logger.info("Initializing bot post-startup procedures...")
+    await run_migrations()
     bot = application.bot
 
     # ۱. ایجاد و تطبیق تاپیک‌های ده‌گانه در سوپرگروه فورم
@@ -7465,7 +7507,7 @@ def create_application() -> Application:
 
     # ۴. هندلرهای دکمه‌های شیشه‌ای (Callback Queries)
     # ناوبری و کال‌بک‌های کاربری (منوی اصلی، فایل‌های من، پیکر اشتراک، فعال‌سازی تست)
-    app.add_handler(CallbackQueryHandler(handle_user_callbacks, pattern=r"^(my_files_|check_sub_|back_to_menu|start_upload_prompt|activate_trial_instant|buy_plan_picker|choose_category|noop)"))
+    app.add_handler(CallbackQueryHandler(handle_user_callbacks, pattern=r"^(my_files_|check_sub_|back_to_menu|start_upload_prompt|activate_trial_instant|buy_plan_picker|choose_category|category_|noop)"))
 
     # گزینه‌های امنیتی فایل (ضد فوروارد، ضد فیلتر، قفل کانال، رمز، سقف دانلود، فروش و حذف و ویرایش)
     app.add_handler(CallbackQueryHandler(handle_file_option_callback, pattern=r"^(fopt_|fmanage_|fedit_)"))
@@ -7494,14 +7536,16 @@ def create_application() -> Application:
 
 def main() -> None:
     """نقطه ورود اجرایی اصلی برنامه"""
+    configure_logging()
     logger.info("Starting Telegram File Hub Enterprise Rebuild...")
-
-    # اجرای میگریشن‌ها و اعتبارسنجی اولیه دیتابیس
-    asyncio.run(run_migrations())
 
     app = create_application()
     logger.info("Application configured successfully. Starting polling...")
-    app.run_polling(drop_pending_updates=True)
+    try:
+        app.run_polling(drop_pending_updates=True)
+    except Exception:
+        logger.exception("Polling stopped")
+        raise SystemExit(1) from None
 
 
 
