@@ -161,11 +161,11 @@ load_dotenv(dotenv_path=ENV_PATH)
 BOT_VERSION = "4.5.0 Enterprise Production Grade"
 
 # اطلاعات توکن و مالک
-BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "9210416063:AAF5_qyQtBPIrwgzfQFGiafPBrWzZ4mZBTo").strip()
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 try:
-    OWNER_ID = int(os.getenv("OWNER_ID", "6378638289").strip())
+    OWNER_ID = int(os.getenv("OWNER_ID", "0").strip())
 except ValueError:
-    OWNER_ID = 6378638289
+    OWNER_ID = 0
 
 # مسیرهای پایگاه داده و بکاپ محلی
 DATA_DIR = BASE_DIR / "data"
@@ -275,7 +275,7 @@ validate_environment = validate_startup_configuration
 
 def get_safe_config_summary() -> dict:
     """خلاصه ایمن تنظیمات بدون افشای توکن کامل جهت لاگ‌ها"""
-    preview = f"{BOT_TOKEN[:6]}...{BOT_TOKEN[-4:]}" if len(BOT_TOKEN) > 10 else "***"
+    preview = "***"
     return {
         "bot_version": BOT_VERSION,
         "owner_id": OWNER_ID,
