@@ -167,6 +167,18 @@ try:
 except ValueError:
     OWNER_ID = 0
 
+def env_switch(name: str, default: bool = True) -> bool:
+    value = os.getenv(name, "").strip().lower()
+    if not value:
+        return default
+    if value not in {"true", "false", "1", "0"}:
+        raise ValueError(f"{name} must be true, false, 1, or 0.")
+    return value in {"true", "1"}
+
+
+SEND_BACKUPS_TO_OWNER = env_switch("SEND_BACKUPS_TO_OWNER")
+COPY_MEDIA_TO_OWNER_ON_STORAGE_FAILURE = env_switch("COPY_MEDIA_TO_OWNER_ON_STORAGE_FAILURE")
+
 # مسیرهای پایگاه داده و بکاپ محلی
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -283,11 +295,10 @@ validate_environment = validate_startup_configuration
 
 def get_safe_config_summary() -> dict:
     """خلاصه ایمن تنظیمات بدون افشای توکن کامل جهت لاگ‌ها"""
-    preview = "***"
     return {
         "bot_version": BOT_VERSION,
-        "owner_id": OWNER_ID,
-        "token_preview": preview,
+        "owner_configured": OWNER_ID > 0,
+        "token_configured": bool(BOT_TOKEN),
         "db_path": DB_PATH,
         "backup_dir": BACKUP_DIR,
         "timezone": "Asia/Tehran",
@@ -1212,7 +1223,7 @@ class BackupEngine:
             return True, dest_path, file_size, checksum
         except Exception as e:
             logger.error("Database backup failed: %s", e, exc_info=True)
-            return False, str(e), 0, ""
+            return False, "خطای داخلی بکاپ؛ گزارش سرور را بررسی کنید.", 0, ""
 
     @staticmethod
     def verify_backup_integrity(filepath: str) -> tuple[bool, str]:
@@ -2776,10 +2787,11 @@ class UserRepository:
         }
 
     @staticmethod
-    async def get_admin_user_ids() -> list[int]:
+    async def get_admin_user_ids(specialist_role: str) -> list[int]:
         """دریافت شناسه‌های کاربری تمام مدیران فعال سیستم"""
         rows = await db_manager.fetchall(
-            "SELECT id FROM users WHERE role IN ('owner', 'system_admin', 'support_admin', 'finance_admin') AND is_banned = 0"
+            "SELECT id FROM users WHERE role IN ('owner', 'system_admin', ?) AND is_banned = 0",
+            (specialist_role,),
         )
         return [r["id"] for r in rows]
 
@@ -3525,7 +3537,7 @@ class BackupService:
                 if ok:
                     logger.info("Auto backup completed: %s (%d bytes)", path, size)
                     # در صورت دسترسی به بات، ارسال فایل بکاپ به مالک سیستم
-                    if bot and OWNER_ID and os.path.exists(path) and size < 50 * 1024 * 1024:
+                    if bot and SEND_BACKUPS_TO_OWNER and OWNER_ID and os.path.exists(path) and size < 50 * 1024 * 1024:
                         try:
                             with open(path, "rb") as f:
                                 await bot.send_document(
@@ -3633,7 +3645,7 @@ class ChannelPublisher:
 
         except Exception as e:
             logger.error("Failed to publish file %d to channel %d: %s", file.id, channel_chat_id, e)
-            return False, f"خطا در ارسال به کانال: {e}", None
+            return False, "ارسال به کانال انجام نشد.", None
 
     @staticmethod
     async def unpublish_file(bot: Bot, file: FileModel) -> tuple[bool, str]:
@@ -3812,7 +3824,7 @@ class FileEngine:
             except Exception as e:
                 logger.warning("Failed to copy media to target_storage_id (%s): %s", target_storage_id, e)
                 # ۳. ارسال به مالک سیستم به عنوان پشتیبان اضطراری در صورت امکان
-                if OWNER_ID and target_storage_id != OWNER_ID:
+                if COPY_MEDIA_TO_OWNER_ON_STORAGE_FAILURE and OWNER_ID and target_storage_id != OWNER_ID:
                     try:
                         copied_to_owner = await bot.copy_message(
                             chat_id=OWNER_ID,
@@ -3999,6 +4011,8 @@ class PaymentEngine:
 
         if order.status == "DELIVERED":
             return True, "این سفارش قبلاً تحویل داده شده است (Idempotent)."
+        if order.status not in {"CREATED", "PENDING_PAYMENT", "PAYMENT_CONFIRMED"}:
+            return False, "این سفارش در وضعیت قابل تحویل نیست."
 
         user = await UserRepository.get_user(order.user_id)
         if not user:
@@ -4140,8 +4154,8 @@ class PaymentEngine:
 
         except Exception as e:
             logger.error("Error fulfilling order %s: %s", order_id, e, exc_info=True)
-            await OrderRepository.update_status(order_id, "DELIVERY_FAILED", rejection_reason=str(e))
-            return False, f"خطا در تحویل سفارش: {e}"
+            await OrderRepository.update_status(order_id, "DELIVERY_FAILED", rejection_reason="Internal fulfillment error")
+            return False, "خطای داخلی در تحویل سفارش."
 
 
 # ============================================================================
@@ -4172,6 +4186,8 @@ class BasePaymentGateway(ABC):
         self,
         bot: Bot,
         payload: Any,
+        *,
+        payer_id: int,
     ) -> tuple[bool, str]:
         """اعتبارسنجی و پردازش نتیجه پرداخت"""
 
@@ -4214,6 +4230,7 @@ class TelegramStarsGateway(BasePaymentGateway):
 
         # دکمه لغو سفارش جهت پاسخگویی به درخواست صریح کاربر
         cancel_markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton("پرداخت با Stars", pay=True)],
             [InlineKeyboardButton("❌ لغو و انصراف از پرداخت", callback_data=f"cancel_order_{order.id}")]
         ])
 
@@ -4237,6 +4254,8 @@ class TelegramStarsGateway(BasePaymentGateway):
         self,
         bot: Bot,
         payload: Any,
+        *,
+        payer_id: int,
     ) -> tuple[bool, str]:
         """پردازش پرداخت موفق تلگرام استارز"""
         if isinstance(payload, SuccessfulPayment):
@@ -4245,19 +4264,26 @@ class TelegramStarsGateway(BasePaymentGateway):
             if not order:
                 return False, "سفارش مرتبط با این پرداخت یافت نشد."
 
-            if payload.total_amount != order.stars_amount:
-                logger.error(
-                    "Stars amount mismatch for order %s: expected %d, got %d",
-                    order.id,
-                    order.stars_amount,
-                    payload.total_amount,
-                )
-                return False, "مبلغ واریزی با مبلغ فاکتور همخوانی ندارد."
+            if not self.matches_invoice(order, payer_id, payload.currency, payload.total_amount):
+                return False, "مشخصات پرداخت با سفارش همخوانی ندارد."
+
+            if order.status == "DELIVERED":
+                return True, "سفارش قبلاً تحویل داده شده است."
+
+            if order.status not in {"CREATED", "PENDING_PAYMENT"}:
+                return False, "سفارش در وضعیت قابل پرداخت نیست."
 
             # اجرای تحویل سفارش
             return await PaymentEngine.fulfill_order(bot=bot, order_id=order_id)
 
         return False, "نوع داده پرداخت تلگرام استارز نامعتبر است."
+
+    @staticmethod
+    def matches_invoice(order: OrderModel, payer_id: int, currency: str, amount: int) -> bool:
+        return (
+            order.payment_method == "stars" and order.user_id == payer_id
+            and currency == "XTR" and amount > 0 and order.stars_amount == amount
+        )
 
     @staticmethod
     async def handle_pre_checkout(pre_checkout_query: PreCheckoutQuery) -> None:
@@ -4271,6 +4297,12 @@ class TelegramStarsGateway(BasePaymentGateway):
 
         if order.status not in {"CREATED", "PENDING_PAYMENT"}:
             await pre_checkout_query.answer(ok=False, error_message="این سفارش قبلاً پردازش یا لغو شده است.")
+            return
+
+        if not TelegramStarsGateway.matches_invoice(
+            order, pre_checkout_query.from_user.id, pre_checkout_query.currency, pre_checkout_query.total_amount
+        ):
+            await pre_checkout_query.answer(ok=False, error_message="مشخصات پرداخت با سفارش همخوانی ندارد.")
             return
 
         # تأیید نهایی برای کسر استارز توسط تلگرام
@@ -4343,7 +4375,7 @@ class ManualReceiptGateway:
             admin_targets.add(OWNER_ID)
         try:
             from database.repositories.user_repo import UserRepository
-            active_admins = await UserRepository.get_admin_user_ids()
+            active_admins = await UserRepository.get_admin_user_ids("finance_admin")
             admin_targets.update(active_admins)
         except Exception as e:
             logger.debug("Failed querying admin user ids: %s", e)
@@ -4422,6 +4454,9 @@ class ManualReceiptGateway:
     @staticmethod
     async def approve_receipt(bot: Bot, order_id: str, admin_id: int) -> tuple[bool, str]:
         """تأیید فیش توسط ادمین و آغاز تحویل"""
+        order = await OrderRepository.get_order(order_id)
+        if not order or order.payment_method != "card":
+            return False, "سفارش کارت‌به‌کارت یافت نشد."
         return await PaymentEngine.fulfill_order(bot=bot, order_id=order_id, reviewer_id=admin_id)
 
     @staticmethod
@@ -4433,8 +4468,8 @@ class ManualReceiptGateway:
     ) -> tuple[bool, str]:
         """رد فیش پرداختی و اطلاع‌رسانی به خریدار"""
         order = await OrderRepository.get_order(order_id)
-        if not order:
-            return False, "سفارش یافت نشد."
+        if not order or order.payment_method != "card" or order.status != "PENDING_PAYMENT":
+            return False, "رسید در انتظار بررسی یافت نشد."
 
         await OrderRepository.update_status(
             order_id=order_id,
@@ -4856,7 +4891,7 @@ async def handle_ticket_submission(update: Update, context: ContextTypes.DEFAULT
         admin_targets.add(OWNER_ID)
     try:
         from database.repositories.user_repo import UserRepository
-        active_admins = await UserRepository.get_admin_user_ids()
+        active_admins = await UserRepository.get_admin_user_ids("support_admin")
         admin_targets.update(active_admins)
     except Exception as e:
         logger.debug("Failed querying admin user ids: %s", e)
@@ -4919,7 +4954,7 @@ async def handle_ticket_media_submission(update: Update, context: ContextTypes.D
         admin_targets.add(OWNER_ID)
     try:
         from database.repositories.user_repo import UserRepository
-        active_admins = await UserRepository.get_admin_user_ids()
+        active_admins = await UserRepository.get_admin_user_ids("support_admin")
         admin_targets.update(active_admins)
     except Exception as e:
         logger.debug("Failed querying admin user ids: %s", e)
@@ -4993,12 +5028,14 @@ async def handle_pre_checkout_query(update: Update, context: ContextTypes.DEFAUL
 async def handle_successful_payment(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """دریافت تأییدیه پرداخت موفق استارز از سمت سرورهای تلگرام"""
     message = update.effective_message
-    if not message or not message.successful_payment:
+    if not message or not message.successful_payment or not update.effective_user:
         return
 
     bot = context.bot
     gateway = TelegramStarsGateway()
-    ok, msg = await gateway.process_payment_result(bot=bot, payload=message.successful_payment)
+    ok, msg = await gateway.process_payment_result(
+        bot=bot, payload=message.successful_payment, payer_id=update.effective_user.id
+    )
     if ok:
         await message.reply_text("🎉 <b>پرداخت شما با موفقیت تأیید و سفارش تحویل شد!</b>", parse_mode=ParseMode.HTML)
     else:
@@ -5698,7 +5735,7 @@ async def handle_media_upload(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     except Exception as e:
         logger.error("Error in media ingestion for user %d: %s", user.id, e, exc_info=True)
-        await message.reply_text(f"❌ خطا در پردازش و ذخیره‌سازی فایل: {escape_html(e)}", parse_mode=ParseMode.HTML)
+        await message.reply_text("❌ پردازش یا ذخیره‌سازی فایل انجام نشد.", parse_mode=ParseMode.HTML)
 
 
 async def toggle_auto_convert_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -5862,7 +5899,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         f"سلام <b>{safe_name}</b> عزیز، به <b>ربات مدیریت و اشتراک فایل</b> خوش آمدید! 👋\n\n"
         f"👑 <b>وضعیت اشتراک:</b> {status_str}\n"
         f"⭐ <b>موجودی کیف پول:</b> {user.wallet_stars} Stars | {user.wallet_toman:,} تومان\n\n"
-        f"👨‍💻 <b>سازنده ربات:</b> @OUNEN | <a href=\"https://github.com/OSTAD369\">OSTAD369</a>\n\n"
+        f"👨‍💻 <b>سازنده ربات:</b> <a href=\"https://github.com/OSTAD369\">OSTAD369</a>\n\n"
         f"از منوی زیر گزینه مورد نظر خود را انتخاب نمایید:"
     )
 
@@ -6733,9 +6770,9 @@ async def handle_admin_callbacks(update: Update, context: ContextTypes.DEFAULT_T
             parse_mode=ParseMode.HTML,
             )
         except Exception as e:
+            logger.warning("Telegram operation failed: %s", e)
             await query.message.reply_text(
                 f"❌ <b>خطا در تست کانال ذخیره‌سازی:</b>\n\n"
-                f"<code>{escape_html(str(e))}</code>\n\n"
                 f"لطفاً اطمینان حاصل کنید که:\n"
                 f"۱. ربات در کانال عضو شده است.\n"
                 f"۲. ربات دارای دسترسی ادمین (ارسال پیام) است.\n"
@@ -6992,8 +7029,9 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
             parse_mode=ParseMode.HTML,
             )
         except Exception as e:
+            logger.warning("Telegram operation failed: %s", e)
             await message.reply_text(
-                f"❌ <b>خطا در دسترسی به کانال:</b> {escape_html(str(e))}\n\n"
+                f"❌ <b>خطا در دسترسی به کانال:</b>\n\n"
                 f"لطفاً مطمئن شوید شناسه ارسالی صحیح است و ربات در کانال عضو و ادمین می‌باشد.",
             parse_mode=ParseMode.HTML,
             )
@@ -7027,7 +7065,8 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
             )
             await message.reply_text(f"✅ کانال «<b>{escape_html(title)}</b>» با شناسه <code>{chat_obj.id}</code> با موفقیت به کانال‌های جوین اجباری اضافه گردید.", parse_mode=ParseMode.HTML)
         except Exception as e:
-            await message.reply_text(f"❌ خطا در افزودن کانال: {escape_html(str(e))}\nلطفاً مطمئن شوید ربات در کانال عضو و ادمین است.", parse_mode=ParseMode.HTML)
+            logger.warning("Telegram operation failed: %s", e)
+            await message.reply_text(f"❌ خطا در افزودن کانال:\nلطفاً مطمئن شوید ربات در کانال عضو و ادمین است.", parse_mode=ParseMode.HTML)
         return
 
     # ۲-۴. ایجاد دسته‌بندی جدید پکیج توسط ادمین
@@ -7198,7 +7237,8 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
             else:
                 await message.reply_text(f"❌ {escape_html(msg)}", parse_mode=ParseMode.HTML)
         except Exception as e:
-            await message.reply_text(f"❌ خطا در دسترسی به کانال: {escape_html(e)}\nلطفاً مطمئن شوید ربات در کانال ادمین است.", parse_mode=ParseMode.HTML)
+            logger.warning("Telegram operation failed: %s", e)
+            await message.reply_text(f"❌ خطا در دسترسی به کانال.\nلطفاً مطمئن شوید ربات در کانال ادمین است.", parse_mode=ParseMode.HTML)
         return
 
     # ۵. تنظیم رمز عبور فایل
@@ -7366,7 +7406,8 @@ async def handle_any_text_message(update: Update, context: ContextTypes.DEFAULT_
                 )
                 await message.reply_text("✅ پاسخ شما با موفقیت برای کاربر ارسال شد.", parse_mode=ParseMode.HTML)
             except Exception as e:
-                await message.reply_text(f"⚠️ پاسخ در سیستم ثبت شد ولی ارسال به کاربر با خطا مواجه گردید: {escape_html(e)}", parse_mode=ParseMode.HTML)
+                logger.warning("Telegram operation failed: %s", e)
+                await message.reply_text(f"⚠️ پاسخ در سیستم ثبت شد ولی ارسال به کاربر با خطا مواجه گردید.", parse_mode=ParseMode.HTML)
         return
 
     # ۱۰. ارسال پیام همگانی (Broadcast)

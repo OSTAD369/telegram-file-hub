@@ -88,7 +88,23 @@ docker compose down  # توقف در صورت نیاز
 | `TX_LEDGER_CHANNEL_ID`، `ORDERS_LEDGER_CHANNEL_ID` | اعلان‌های Stars و رسیدهای سفارش. مقصد را به افراد مجاز محدود کنید. |
 | `AUDIT_LOG_CHANNEL_ID`، `SECURITY_LOG_CHANNEL_ID` | مقصد سرویس ممیزی و هشدارهای امنیتی در مسیرهایی که آن را فراخوانی می‌کنند. |
 | `ARCHIVE_CHANNEL_ID`، `USER_EVENTS_CHANNEL_ID`، `SETTINGS_CHANNEL_ID`، `ERROR_LOG_CHANNEL_ID`، `SUPPORT_TICKET_CHANNEL_ID` | کلیدهای تعریف‌شده برای تنظیمات اولیه؛ ارسال خودکار کامل به این کانال‌ها پیاده نشده است. تیکت‌ها به مدیران و موضوع پشتیبانی می‌روند. |
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ea1b89e06ac0256dc382cf1769b24a89506f376cb7526e5ec97cc027d0d1b90f -->
+
 | `DEFAULT_CARD_NUMBER`، `DEFAULT_CARD_HOLDER`، `DEFAULT_CARD_BANK` | شماره و نام برای حالت پیش‌فرض؛ اطلاعات ویزارد در SQLite مقدم است. نام بانک در تنظیمات اولیه ثبت می‌شود. |
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8b6961bfc9c6fb83e0fe868cd2c88c0c72d876d952df2ee675156b2cc340ba19 -->
+
+`SEND_BACKUPS_TO_OWNER=false` ارسال بکاپ خودکار به چت مالک را متوقف می‌کند؛ بکاپ محلی همچنان ساخته می‌شود. `COPY_MEDIA_TO_OWNER_ON_STORAGE_FAILURE=false` کپی اضطراری رسانه به مالک را خاموش می‌کند؛ برنامه همچنان شناسهٔ فایل تلگرام را ذخیره می‌کند. برای حفظ رفتار نصب‌های موجود، رفتار هر دو گزینه در صورت تعریف نشدن `true` است؛ الگوی نصب تازه هر دو را `false` می‌گذارد.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+توکن و آیدی عددی مالک را فقط در `.env` خصوصی یا محیط اجرا وارد کنید. نام عمومی توسعه‌دهنده در برنامه `OSTAD369` است و برای تعیین مالک استفاده نمی‌شود. رسید فقط به مدیران مالی، مدیر سیستم و مالک، و تیکت فقط به مدیران پشتیبانی، مدیر سیستم و مالک ارسال می‌شود. در صورت تنظیم مقصدهای اختیاری، اعلان‌ها به آن مقصدها نیز می‌روند؛ دسترسی چت، کانال و سوپرگروه را محدود نگه دارید.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## ساختار و نگهداری
 
@@ -126,7 +142,13 @@ python -m pip check
 
 **محدودیت‌ها:** گزینهٔ «ضدفیلتر» یک پرچم ذخیره‌شده است. کپچا و گزارش‌گیری کامل خودکار مسیر عملیاتی کامل ندارند. حالت تبدیل خودکار VIP وضعیت و صفحه‌کلید را عوض می‌کند و هر رسانه همچنان جدا پردازش می‌شود. مدیریت پکیج در پنل وجود دارد؛ فروشگاه عمومی مستقل پکیج کامل نیست. محافظت تلگرام جلوی همهٔ روش‌های کپی را نمی‌گیرد.
 
-توسعه‌دهنده: [@OUNEN](https://t.me/OUNEN) · [OSTAD369](https://github.com/OSTAD369) · [مستندات Bot API](https://core.telegram.org/bots/api)
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0d969f21e99fab6ec7a48996423fac1277ab82a4d3391178697d460a29148110 -->
+
+توسعه‌دهنده: [OSTAD369](https://github.com/OSTAD369) · [مستندات Bot API](https://core.telegram.org/bots/api)
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 
 <!-- /coderabbit-ai-generated:v1 -->
