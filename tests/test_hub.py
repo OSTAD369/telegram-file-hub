@@ -170,3 +170,51 @@ async def test_regular_user_cannot_review_orders_or_answer_tickets(hub):
         await handler(NS(callback_query=query), context)
         assert query.answer.await_args.kwargs['show_alert']
         assert not context.user_data
+
+
+def test_private_settings(hub, monkeypatch):
+    assert not hub.SEND_BACKUPS_TO_OWNER
+    assert not hub.COPY_MEDIA_TO_OWNER_ON_STORAGE_FAILURE
+    for value, expected in [('false', False), ('1', True)]:
+        monkeypatch.setenv('SEND_BACKUPS_TO_OWNER', value)
+        assert hub.env_switch('SEND_BACKUPS_TO_OWNER') is expected
+    monkeypatch.setenv('SEND_BACKUPS_TO_OWNER', 'typo')
+    with pytest.raises(ValueError, match='SEND_BACKUPS_TO_OWNER'):
+        hub.env_switch('SEND_BACKUPS_TO_OWNER')
+    assert 'owner_id' not in hub.get_safe_config_summary()
+    assert hub.BOT_TOKEN not in repr(hub.get_safe_config_summary())
+
+
+@pytest.mark.asyncio
+async def test_notifications_go_to_the_responsible_role(hub):
+    await hub.run_migrations()
+    for uid, role in [(81, 'finance_admin'), (82, 'support_admin'), (83, 'system_admin')]:
+        await hub.UserRepository.create_or_update(uid, None, 'Test')
+        await hub.db_manager.execute('UPDATE users SET role = ? WHERE id = ?', (role, uid))
+    assert set(await hub.UserRepository.get_admin_user_ids('finance_admin')) == {42, 81, 83}
+    assert set(await hub.UserRepository.get_admin_user_ids('support_admin')) == {42, 82, 83}
+    await hub.UserRepository.set_user_ban(81, True)
+    assert set(await hub.UserRepository.get_admin_user_ids('finance_admin')) == {42, 83}
+
+
+@pytest.mark.asyncio
+async def test_stars_invoice_validates_payer_and_creates_pay_button(hub):
+    await hub.run_migrations()
+    await hub.UserRepository.create_or_update(73, None, 'Buyer')
+    order = await hub.PaymentEngine.create_stars_order(73, 'plan', 'vip_15d', 40)
+    bot = AsyncMock()
+    gateway = hub.TelegramStarsGateway()
+    await gateway.create_payment_request(bot, order, 73)
+    keyboard = bot.send_invoice.await_args.kwargs['reply_markup'].inline_keyboard
+    assert keyboard[0][0].pay
+    for payer, currency, total, expected in [
+        (73, 'XTR', 40, True), (74, 'XTR', 40, False),
+        (73, 'USD', 40, False), (73, 'XTR', 1, False),
+    ]:
+        query = NS(invoice_payload=order.id, from_user=NS(id=payer),
+                   currency=currency, total_amount=total, answer=AsyncMock())
+        await gateway.handle_pre_checkout(query)
+        assert query.answer.await_args.kwargs['ok'] is expected
+    assert not (await hub.ManualReceiptGateway.approve_receipt(bot, order.id, 42))[0]
+    await hub.OrderRepository.update_status(order.id, 'CANCELLED')
+    assert not (await hub.PaymentEngine.fulfill_order(bot, order.id))[0]
